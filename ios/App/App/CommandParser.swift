@@ -11,6 +11,9 @@ enum BabyCommand: String, Sendable {
     case wokeUp = "woke_up"
     case awake
     case asleep
+    case tummyTime = "tummy_time"
+    case fussyStart = "fussy_start"
+    case fussyStop = "fussy_stop"
 }
 
 struct ParsedCommand: Equatable, Sendable {
@@ -54,6 +57,12 @@ enum CommandParser {
             command = .napStart
         } else if has("ended nap") || has("nap ended") || has("end nap") || has("ending nap") {
             command = .napEnd
+        } else if has("fussy spell is over") || has("fussy spell over") || has("fussy spell is done") || has("fussy spell done") || has("fussy spell stopped") || has("fussy spell settled") || has("fussy spell ended") || has("stopped fussing") || has("calmed down") || has("settled down") {
+            command = .fussyStop
+        } else if has("fussy spell started") || has("fussy spell") || has("started fussing") || hasWord("fussing") || hasWord("fussy") {
+            command = .fussyStart
+        } else if has("tummy time") || hasWord("tummy") {
+            command = .tummyTime
         } else if has("fell asleep") || has("fall asleep") || has("falls asleep") || has("falling asleep") {
             command = .fellAsleep
         } else if has("woke up") || has("wake up") || has("wakes up") || has("waking up") || has("woken up") {
@@ -75,9 +84,10 @@ enum CommandParser {
     }
 
     /// Finds "<number> oz|ounce|ounces" with the number as digits
-    /// ("6", "6.5") or as a number word ("six"). Returns nil when no
-    /// amount was spoken. ("Six and a half ounces" is a known miss —
-    /// the amount can still be edited on the entry, like a tap's.)
+    /// ("6", "6.5") or as a number word ("six"), including the
+    /// compounds "<number word> and a half" ("six and a half" = 6.5)
+    /// and "<number word> and a quarter" ("six and a quarter" =
+    /// 6.25). Returns nil when no amount was spoken.
     private static func extractOunces(tokens: [String], text: String) -> Double? {
         if let regex = try? NSRegularExpression(pattern: #"([0-9]+(?:\.[0-9]+)?)\s*(?:oz|ounces?)\b"#),
            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
@@ -86,6 +96,11 @@ enum CommandParser {
             return value
         }
         for (index, token) in tokens.enumerated() where token == "ounce" || token == "ounces" || token == "oz" {
+            if index >= 4, tokens[index - 1] == "half" || tokens[index - 1] == "quarter",
+               tokens[index - 2] == "a", tokens[index - 3] == "and",
+               let base = numberWords[tokens[index - 4]] {
+                return base + (tokens[index - 1] == "half" ? 0.5 : 0.25)
+            }
             if index > 0, let value = numberWords[tokens[index - 1]] {
                 return value
             }
